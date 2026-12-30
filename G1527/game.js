@@ -112,6 +112,21 @@
     pinLockEl.textContent = `${completedCount} / ${pinLocks.length}`;
   }
 
+  function clearHeldInputs() {
+    keys.left = false;
+    keys.right = false;
+    keys.jump = false;
+  }
+
+  function triggerAction(action) {
+    if (!gameStarted) return;
+    if (action === "pulse") {
+      pulseSolenoid();
+    } else if (action === "toggleFriction") {
+      toggleFriction();
+    }
+  }
+
   canvas.addEventListener("pointermove", (e) => {
     const pt = getCanvasPoint(e.clientX, e.clientY);
     pointerPos.x = pt.x;
@@ -128,6 +143,7 @@
     pointerPos.x = pt.x;
     pointerPos.y = pt.y;
     pointerPos.active = true;
+    triggerAction("pulse");
   });
 
   window.addEventListener("keydown", (e) => {
@@ -137,11 +153,11 @@
       if (gameStarted) e.preventDefault();
       keys.jump = true;
     }
-    if (gameStarted && e.code === "KeyF") {
-      toggleFriction();
+    if (!e.repeat && e.code === "KeyF") {
+      triggerAction("toggleFriction");
     }
-    if (gameStarted && e.code === "KeyE") {
-      pulseSolenoid();
+    if (!e.repeat && e.code === "KeyE") {
+      triggerAction("pulse");
     }
   });
 
@@ -151,6 +167,11 @@
     if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
       keys.jump = false;
     }
+  });
+
+  window.addEventListener("blur", clearHeldInputs);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearHeldInputs();
   });
 
   startBtn.addEventListener("click", () => {
