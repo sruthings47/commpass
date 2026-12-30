@@ -30,6 +30,7 @@
   let stormWallX = canvas.width;
   let stormActive = false;
   let beatPeriod = 1.0;
+  let requiredFrictionSequence = null;
   let pulseFlash = 0;
   let hintActive = true;
   let beatPhase = 0;
@@ -58,6 +59,7 @@
     1: {
       stormActive: false,
       beatPeriod: 1.0,
+      requiredFrictionSequence: null,
       hintActive: true,
       platforms: [
         { x: 0, y: GROUND_Y, w: canvas.width, h: 64 },
@@ -74,6 +76,7 @@
     2: {
       stormActive: true,
       beatPeriod: 0.85,
+      requiredFrictionSequence: ["high", "zero", "high", "zero"],
       hintActive: false,
       platforms: [
         { x: 0, y: GROUND_Y, w: canvas.width, h: 64 },
@@ -107,6 +110,7 @@
     currentLevel = levelNum;
     stormActive = cfg.stormActive;
     beatPeriod = cfg.beatPeriod;
+    requiredFrictionSequence = cfg.requiredFrictionSequence;
     hintActive = cfg.hintActive;
     platforms = cfg.platforms.map((p) => ({ ...p }));
     pinLocks = cfg.pinLocks.map((l) => ({ ...l }));
@@ -173,6 +177,17 @@
     }
 
     if (isOnBeat()) {
+      if (requiredFrictionSequence) {
+        const expectedFriction = requiredFrictionSequence[sequenceIndex];
+        const currentFriction = zeroFriction ? "zero" : "high";
+        if (currentFriction !== expectedFriction) {
+          target.springBackTimer = 0.35;
+          statusMessage = `NEED ${expectedFriction.toUpperCase()} FRICTION [F]`;
+          statusTimer = 1.0;
+          return;
+        }
+      }
+
       target.state = "completed";
       lastCreditedBeatCycle = beatCycle;
       sequenceIndex += 1;
@@ -485,6 +500,14 @@
           ? "#38bdf8"
           : "#f43f5e";
       ctx.fillRect(lock.x + 8, pinY, 12, 14);
+
+      if (requiredFrictionSequence && !isCompleted) {
+        const req = requiredFrictionSequence[i];
+        ctx.fillStyle = req === "zero" ? "#38bdf8" : "#f59e0b";
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(req === "zero" ? "Z" : "H", lock.x + lock.w / 2, lock.y - 8);
+      }
     }
 
     if (levelCompleted) {
