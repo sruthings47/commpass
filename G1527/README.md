@@ -24,3 +24,14 @@ Single-screen 2D platformer built with HTML5 Canvas and vanilla JavaScript.
 4. **Complete Winning Sequence**:
    - **Input**: Traverse platforms and press `E` (or click) on-beat at `pinLocks[0]`, `pinLocks[1]`, and `pinLocks[2]` in sequence.
    - **Observed**: First lock clears `hintActive`; each on-beat pulse locks the unit (`"completed"`), updates `PIN-LOCKS` to `3 / 3`, sets `levelCompleted = true`, freezes `ELAPSED`, and displays `LEVEL 1 COMPLETE`.
+
+## Level 1 & Level 2 Regression Test Matrix
+
+| Check | Status | Notes |
+| --- | --- | --- |
+| L1 Start -> 3/3 on-beat pin-locks -> Next Level | Verified in code | `LEVELS[1]` unchanged; `#nextBtn` appears on `resultState === "won"` |
+| L2 Alternating friction (`H` / `Z` / `H` / `Z`) | Verified in code | `pulseSolenoid()` enforces `requiredFrictionSequence` |
+| L2 Shifting declination storm (warning / active / recovery) | Verified in code | `stormCycleDuration: 9.0` (`3.0s` warning, `2.5s` active, `3.5s` recovery) |
+| Failure state & exact reason | Verified in code | `resultState = "failed"` when caught in active storm |
+| Three restarts (`Retry`, `R`, `Play Again`) | Verified in code | `loadLevel()` resets all transient state; single `requestAnimationFrame` loop |
+| Live Chrome DOM/console & pointer-click run | Unrun | `chrome_devtools` MCP unavailable in this session; test at `http://localhost:8152/` |
