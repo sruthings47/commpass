@@ -23,6 +23,8 @@
   let gameStarted = false;
   let currentLevel = 1;
   let levelCompleted = false;
+  let resultState = null; // null | "won" | "failed"
+  let failureReason = "";
   let elapsedTime = 0;
   let lastTime = 0;
   let zeroFriction = false;
@@ -142,6 +144,8 @@
     stormPhase = "warning";
     pulseFlash = 0;
     levelCompleted = false;
+    resultState = null;
+    failureReason = "";
     elapsedTime = 0;
     beatPhase = 0;
     beatCycle = 0;
@@ -180,6 +184,7 @@
   }
 
   function pulseSolenoid() {
+    if (resultState !== null) return;
     pulseFlash = 0.25;
     if (sequenceIndex >= pinLocks.length) return;
     if (lastCreditedBeatCycle === beatCycle) return; // Prevent double credit in the same beat
@@ -210,7 +215,9 @@
       if (target === pinLocks[0]) {
         hintActive = false;
       }
-      if (sequenceIndex === pinLocks.length) {
+      const allCompleted = pinLocks.every((l) => l.state === "completed");
+      if (allCompleted && resultState === null) {
+        resultState = "won";
         levelCompleted = true;
         statusMessage = "SEQUENCE COMPLETE";
         if (currentLevel === 1) {
@@ -384,6 +391,14 @@
     player.x += player.vx * dt;
     player.y += player.vy * dt;
 
+    if (stormActive && stormPhase === "active" && resultState === null) {
+      if (player.x + player.width > stormWallX - 6) {
+        resultState = "failed";
+        levelCompleted = true;
+        failureReason = "Caught in shifting declination storm — reposition left.";
+      }
+    }
+
     if (player.x < 10) {
       player.x = 10;
       player.vx = 0;
@@ -553,7 +568,7 @@
       }
     }
 
-    if (levelCompleted) {
+    if (resultState === "won") {
       ctx.save();
       ctx.fillStyle = "rgba(9, 14, 26, 0.86)";
       ctx.strokeStyle = "#34d399";
@@ -577,6 +592,25 @@
         canvas.width / 2,
         106
       );
+      ctx.restore();
+    } else if (resultState === "failed") {
+      ctx.save();
+      ctx.fillStyle = "rgba(9, 14, 26, 0.88)";
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(canvas.width / 2 - 220, 56, 440, 68, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#fb7185";
+      ctx.font = "700 16px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("EXPEDITION FAILED", canvas.width / 2, 80);
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "500 12px Segoe UI, sans-serif";
+      ctx.fillText(`${failureReason} Press [R] or Retry.`, canvas.width / 2, 105);
       ctx.restore();
     } else if (statusTimer > 0 && statusMessage) {
       ctx.save();
