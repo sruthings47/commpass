@@ -13,6 +13,9 @@
   const GROUND_Y = canvas.height - 64;
   const BEAT_PERIOD = 1.0;
   const BEAT_WINDOW = 0.24;
+  const prefersReducedMotion =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const keys = {
     left: false,
@@ -531,7 +534,7 @@
       ctx.strokeRect(lock.x, lock.y, lock.w, lock.h);
 
       if (isNextInSeq && gameStarted) {
-        const ringRadius = 24 + (1 - beatPhase) * 16;
+        const ringRadius = prefersReducedMotion ? 26 : 24 + (1 - beatPhase) * 16;
         ctx.strokeStyle = onBeat ? "#38bdf8" : "rgba(245, 158, 11, 0.45)";
         ctx.lineWidth = onBeat ? 2.5 : 1.5;
         ctx.beginPath();
@@ -539,7 +542,15 @@
         ctx.stroke();
       }
 
-      if (isSelected) {
+      if (isCompleted) {
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(lock.x - 4, lock.y - 4, lock.w + 8, lock.h + 8);
+      } else if (lock.springBackTimer > 0) {
+        ctx.strokeStyle = "#fb7185";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(lock.x - 4, lock.y - 4, lock.w + 8, lock.h + 8);
+      } else if (isSelected) {
         ctx.strokeStyle = "rgba(56, 189, 248, 0.5)";
         ctx.lineWidth = 1.5;
         ctx.strokeRect(lock.x - 4, lock.y - 4, lock.w + 8, lock.h + 8);
@@ -547,7 +558,10 @@
 
       let pinY = isCompleted ? lock.y + 6 : isSelected ? lock.y + 12 : lock.y + 18;
       if (lock.springBackTimer > 0) {
-        pinY = lock.y + 24;
+        const springOffset = prefersReducedMotion
+          ? 6
+          : Math.sin((lock.springBackTimer / 0.35) * Math.PI) * 6;
+        pinY = lock.y + 18 + springOffset;
       }
       ctx.fillStyle =
         lock.springBackTimer > 0
@@ -653,7 +667,8 @@
     ctx.arc(0, -6, 10, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.rotate(player.facing * 0.25);
+    const beatTilt = prefersReducedMotion ? 0 : Math.sin(beatPhase * Math.PI * 2) * 0.12;
+    ctx.rotate(player.facing * 0.25 + beatTilt);
     ctx.fillStyle = "#f43f5e";
     ctx.beginPath();
     ctx.moveTo(0, -14);
