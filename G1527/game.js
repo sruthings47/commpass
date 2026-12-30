@@ -49,9 +49,9 @@
   ];
 
   const pinLocks = [
-    { x: 266, y: 340, w: 28, h: 40, actuated: false },
-    { x: 506, y: 260, w: 28, h: 40, actuated: false },
-    { x: 760, y: 185, w: 28, h: 40, actuated: false },
+    { x: 266, y: 340, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle" },
+    { x: 506, y: 260, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle" },
+    { x: 760, y: 185, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle" },
   ];
 
   function getCanvasPoint(clientX, clientY) {
@@ -75,7 +75,7 @@
     pulseFlash = 0;
     hintActive = true;
     for (const lock of pinLocks) {
-      lock.actuated = false;
+      lock.state = lock.resetValue;
     }
     frictionEl.textContent = "HIGH";
     frictionEl.className = "stat-value high";
@@ -96,20 +96,20 @@
     const py = player.y + player.height / 2;
 
     for (const lock of pinLocks) {
-      if (lock.actuated) continue;
+      if (lock.state === "completed") continue;
       const lx = lock.x + lock.w / 2;
       const ly = lock.y + lock.h / 2;
       const dist = Math.hypot(px - lx, py - ly);
-      if (dist <= 74) {
-        lock.actuated = true;
+      if (lock.state === "selected" || dist <= 74) {
+        lock.state = "completed";
         if (lock === pinLocks[0]) {
           hintActive = false;
         }
       }
     }
 
-    const actuatedCount = pinLocks.filter((l) => l.actuated).length;
-    pinLockEl.textContent = `${actuatedCount} / ${pinLocks.length}`;
+    const completedCount = pinLocks.filter((l) => l.state === "completed").length;
+    pinLockEl.textContent = `${completedCount} / ${pinLocks.length}`;
   }
 
   canvas.addEventListener("pointermove", (e) => {
@@ -230,6 +230,22 @@
         player.onGround = true;
       }
     }
+
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+    for (const lock of pinLocks) {
+      if (lock.state === "completed") continue;
+      const lx = lock.x + lock.w / 2;
+      const ly = lock.y + lock.h / 2;
+      const nearPlayer = Math.hypot(px - lx, py - ly) <= 74;
+      const pointerHover =
+        pointerPos.active &&
+        pointerPos.x >= lock.x - 8 &&
+        pointerPos.x <= lock.x + lock.w + 8 &&
+        pointerPos.y >= lock.y - 8 &&
+        pointerPos.y <= lock.y + lock.h + 8;
+      lock.state = nearPlayer || pointerHover ? "selected" : "idle";
+    }
   }
 
   function drawSeaChart() {
@@ -297,14 +313,24 @@
 
   function drawPinLocks() {
     for (const lock of pinLocks) {
-      ctx.fillStyle = lock.actuated ? "#10b981" : "#334155";
-      ctx.strokeStyle = lock.actuated ? "#34d399" : "#f59e0b";
-      ctx.lineWidth = 2;
+      const isCompleted = lock.state === "completed";
+      const isSelected = lock.state === "selected";
+
+      ctx.fillStyle = isCompleted ? "#10b981" : isSelected ? "#1e3a5f" : "#334155";
+      ctx.strokeStyle = isCompleted ? "#34d399" : isSelected ? "#38bdf8" : "#f59e0b";
+      ctx.lineWidth = isSelected ? 3 : 2;
       ctx.fillRect(lock.x, lock.y, lock.w, lock.h);
       ctx.strokeRect(lock.x, lock.y, lock.w, lock.h);
 
-      ctx.fillStyle = lock.actuated ? "#ecfdf5" : "#f43f5e";
-      ctx.fillRect(lock.x + 8, lock.actuated ? lock.y + 6 : lock.y + 18, 12, 14);
+      if (isSelected) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.5)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(lock.x - 4, lock.y - 4, lock.w + 8, lock.h + 8);
+      }
+
+      const pinY = isCompleted ? lock.y + 6 : isSelected ? lock.y + 12 : lock.y + 18;
+      ctx.fillStyle = isCompleted ? "#ecfdf5" : isSelected ? "#38bdf8" : "#f43f5e";
+      ctx.fillRect(lock.x + 8, pinY, 12, 14);
     }
   }
 
