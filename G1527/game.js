@@ -10,6 +10,8 @@
 
   const GRAVITY = 1500;
   const GROUND_Y = canvas.height - 64;
+  const BEAT_PERIOD = 1.0;
+  const BEAT_WINDOW = 0.24;
 
   const keys = {
     left: false,
@@ -25,6 +27,10 @@
   const stormActive = false; // Later hazards remain inactive in the guided starter stage
   let pulseFlash = 0;
   let hintActive = true;
+  let beatPhase = 0;
+  let sequenceIndex = 0;
+  let statusMessage = "";
+  let statusTimer = 0;
   let pointerPos = { x: canvas.width / 2, y: canvas.height / 2, active: false };
 
   const player = {
@@ -49,9 +55,9 @@
   ];
 
   const pinLocks = [
-    { x: 266, y: 340, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle" },
-    { x: 506, y: 260, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle" },
-    { x: 760, y: 185, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle" },
+    { x: 266, y: 340, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
+    { x: 506, y: 260, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
+    { x: 760, y: 185, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
   ];
 
   function getCanvasPoint(clientX, clientY) {
@@ -74,8 +80,13 @@
     stormWallX = canvas.width;
     pulseFlash = 0;
     hintActive = true;
+    beatPhase = 0;
+    sequenceIndex = 0;
+    statusMessage = "";
+    statusTimer = 0;
     for (const lock of pinLocks) {
       lock.state = lock.resetValue;
+      lock.springBackTimer = 0;
     }
     frictionEl.textContent = "HIGH";
     frictionEl.className = "stat-value high";
@@ -90,22 +101,33 @@
     frictionEl.className = "stat-value " + (zeroFriction ? "zero" : "high");
   }
 
+  function isOnBeat() {
+    return beatPhase <= BEAT_WINDOW || beatPhase >= 1 - BEAT_WINDOW;
+  }
+
   function pulseSolenoid() {
     pulseFlash = 0.25;
-    const px = player.x + player.width / 2;
-    const py = player.y + player.height / 2;
+    if (sequenceIndex >= pinLocks.length) return;
 
-    for (const lock of pinLocks) {
-      if (lock.state === "completed") continue;
-      const lx = lock.x + lock.w / 2;
-      const ly = lock.y + lock.h / 2;
-      const dist = Math.hypot(px - lx, py - ly);
-      if (lock.state === "selected" || dist <= 74) {
-        lock.state = "completed";
-        if (lock === pinLocks[0]) {
-          hintActive = false;
-        }
+    const target = pinLocks[sequenceIndex];
+    if (target.state !== "selected") {
+      statusMessage = "MOVE NEAR HIGHLIGHTED COIL";
+      statusTimer = 0.8;
+      return;
+    }
+
+    if (isOnBeat()) {
+      target.state = "completed";
+      sequenceIndex += 1;
+      if (target === pinLocks[0]) {
+        hintActive = false;
       }
+      statusMessage = sequenceIndex === pinLocks.length ? "SEQUENCE COMPLETE" : "LOCKED ON BEAT";
+      statusTimer = 0.9;
+    } else {
+      target.springBackTimer = 0.35;
+      statusMessage = "MISTIMED — SPRING BACK";
+      statusTimer = 0.9;
     }
 
     const completedCount = pinLocks.filter((l) => l.state === "completed").length;
@@ -194,6 +216,15 @@
 
     if (pulseFlash > 0) {
       pulseFlash = Math.max(0, pulseFlash - dt);
+    }
+    if (statusTimer > 0) {
+      statusTimer = Math.max(0, statusTimer - dt);
+    }
+    beatPhase = (beatPhase + dt / BEAT_PERIOD) % 1;
+    for (const lock of pinLocks) {
+      if (lock.springBackTimer > 0) {
+        lock.springBackTimer = Math.max(0, lock.springBackTimer - dt);
+      }
     }
 
     if (stormActive) {
@@ -333,9 +364,12 @@
   }
 
   function drawPinLocks() {
-    for (const lock of pinLocks) {
+    const onBeat = isOnBeat();
+    for (let i = 0; i < pinLocks.length; i++) {
+      const lock = pinLocks[i];
       const isCompleted = lock.state === "completed";
       const isSelected = lock.state === "selected";
+      const isNextInSeq = i === sequenceIndex && !isCompleted;
 
       ctx.fillStyle = isCompleted ? "#10b981" : isSelected ? "#1e3a5f" : "#334155";
       ctx.strokeStyle = isCompleted ? "#34d399" : isSelected ? "#38bdf8" : "#f59e0b";
@@ -343,15 +377,46 @@
       ctx.fillRect(lock.x, lock.y, lock.w, lock.h);
       ctx.strokeRect(lock.x, lock.y, lock.w, lock.h);
 
+      if (isNextInSeq && gameStarted) {
+        const ringRadius = 24 + (1 - beatPhase) * 16;
+        ctx.strokeStyle = onBeat ? "#38bdf8" : "rgba(245, 158, 11, 0.45)";
+        ctx.lineWidth = onBeat ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.arc(lock.x + lock.w / 2, lock.y + lock.h / 2, ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       if (isSelected) {
         ctx.strokeStyle = "rgba(56, 189, 248, 0.5)";
         ctx.lineWidth = 1.5;
         ctx.strokeRect(lock.x - 4, lock.y - 4, lock.w + 8, lock.h + 8);
       }
 
-      const pinY = isCompleted ? lock.y + 6 : isSelected ? lock.y + 12 : lock.y + 18;
-      ctx.fillStyle = isCompleted ? "#ecfdf5" : isSelected ? "#38bdf8" : "#f43f5e";
+      let pinY = isCompleted ? lock.y + 6 : isSelected ? lock.y + 12 : lock.y + 18;
+      if (lock.springBackTimer > 0) {
+        pinY = lock.y + 24;
+      }
+      ctx.fillStyle =
+        lock.springBackTimer > 0
+          ? "#fb7185"
+          : isCompleted
+          ? "#ecfdf5"
+          : isSelected
+          ? "#38bdf8"
+          : "#f43f5e";
       ctx.fillRect(lock.x + 8, pinY, 12, 14);
+    }
+
+    if (statusTimer > 0 && statusMessage) {
+      ctx.save();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(canvas.width / 2 - 130, 18, 260, 28);
+      ctx.fillStyle = statusMessage.includes("MISTIMED") ? "#fb7185" : "#38bdf8";
+      ctx.font = "700 13px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(statusMessage, canvas.width / 2, 32);
+      ctx.restore();
     }
   }
 
