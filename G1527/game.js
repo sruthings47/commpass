@@ -1,0 +1,287 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  const startOverlay = document.getElementById("startOverlay");
+  const startBtn = document.getElementById("startBtn");
+  const frictionEl = document.getElementById("frictionState");
+  const pinLockEl = document.getElementById("pinLockCount");
+  const stormTimerEl = document.getElementById("stormTimer");
+
+  const GRAVITY = 1500;
+  const GROUND_Y = canvas.height - 64;
+
+  const keys = {
+    left: false,
+    right: false,
+    jump: false,
+  };
+
+  let gameStarted = false;
+  let lastTime = 0;
+  let zeroFriction = false;
+  let stormTimeLeft = 45;
+  let stormWallX = canvas.width;
+  let pulseFlash = 0;
+
+  const player = {
+    x: 70,
+    y: GROUND_Y - 46,
+    width: 34,
+    height: 46,
+    vx: 0,
+    vy: 0,
+    accel: 1850,
+    maxSpeed: 310,
+    jumpForce: 610,
+    onGround: false,
+    facing: 1,
+  };
+
+  const platforms = [
+    { x: 0, y: GROUND_Y, w: canvas.width, h: 64 },
+    { x: 180, y: 365, w: 170, h: 16 },
+    { x: 410, y: 290, w: 170, h: 16 },
+    { x: 650, y: 220, w: 180, h: 16 },
+  ];
+
+  const pinLocks = [
+    { x: 255, y: 325, w: 28, h: 40, actuated: false },
+    { x: 485, y: 250, w: 28, h: 40, actuated: false },
+    { x: 730, y: 180, w: 28, h: 40, actuated: false },
+  ];
+
+  function toggleFriction() {
+    zeroFriction = !zeroFriction;
+    frictionEl.textContent = zeroFriction ? "ZERO" : "HIGH";
+    frictionEl.className = "stat-value " + (zeroFriction ? "zero" : "high");
+  }
+
+  function pulseSolenoid() {
+    pulseFlash = 0.25;
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+
+    for (const lock of pinLocks) {
+      if (lock.actuated) continue;
+      const lx = lock.x + lock.w / 2;
+      const ly = lock.y + lock.h / 2;
+      const dist = Math.hypot(px - lx, py - ly);
+      if (dist <= 72) {
+        lock.actuated = true;
+      }
+    }
+
+    const actuatedCount = pinLocks.filter((l) => l.actuated).length;
+    pinLockEl.textContent = `${actuatedCount} / ${pinLocks.length}`;
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
+    if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = true;
+    if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
+      if (gameStarted) e.preventDefault();
+      keys.jump = true;
+    }
+    if (gameStarted && e.code === "KeyF") {
+      toggleFriction();
+    }
+    if (gameStarted && e.code === "KeyE") {
+      pulseSolenoid();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
+    if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
+    if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
+      keys.jump = false;
+    }
+  });
+
+  startBtn.addEventListener("click", () => {
+    if (gameStarted) return;
+    gameStarted = true;
+    startOverlay.classList.add("hidden");
+    lastTime = performance.now();
+  });
+
+  function update(dt) {
+    if (!gameStarted) return;
+
+    if (pulseFlash > 0) {
+      pulseFlash = Math.max(0, pulseFlash - dt);
+    }
+
+    stormTimeLeft = Math.max(0, stormTimeLeft - dt);
+    stormTimerEl.textContent = `${Math.ceil(stormTimeLeft)}s`;
+    stormWallX = canvas.width - (1 - stormTimeLeft / 45) * 140;
+
+    let moveDir = 0;
+    if (keys.left) moveDir -= 1;
+    if (keys.right) moveDir += 1;
+
+    if (moveDir !== 0) {
+      player.facing = moveDir;
+      player.vx += moveDir * player.accel * dt;
+    } else if (!zeroFriction) {
+      player.vx *= Math.pow(0.001, dt);
+      if (Math.abs(player.vx) < 8) player.vx = 0;
+    }
+
+    if (player.vx > player.maxSpeed) player.vx = player.maxSpeed;
+    if (player.vx < -player.maxSpeed) player.vx = -player.maxSpeed;
+
+    if (keys.jump && player.onGround) {
+      player.vy = -player.jumpForce;
+      player.onGround = false;
+    }
+
+    player.vy += GRAVITY * dt;
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+
+    if (player.x < 10) {
+      player.x = 10;
+      player.vx = 0;
+    } else if (player.x + player.width > stormWallX - 6) {
+      player.x = stormWallX - 6 - player.width;
+      player.vx = 0;
+    }
+
+    player.onGround = false;
+    for (const plat of platforms) {
+      const withinX = player.x + player.width > plat.x && player.x < plat.x + plat.w;
+      const fallingOnto =
+        player.vy >= 0 &&
+        player.y + player.height >= plat.y &&
+        player.y + player.height - player.vy * dt <= plat.y + 10;
+
+      if (withinX && fallingOnto) {
+        player.y = plat.y - player.height;
+        player.vy = 0;
+        player.onGround = true;
+      }
+    }
+  }
+
+  function drawSeaChart() {
+    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    grad.addColorStop(0, "#081224");
+    grad.addColorStop(1, "#10213d");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Cartographer rhumb lines
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < canvas.width; x += 64) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvas.height);
+      ctx.stroke();
+    }
+    for (let y = 0; y < canvas.height; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
+    }
+
+    // Declination storm front on the right
+    if (stormWallX < canvas.width) {
+      ctx.fillStyle = "rgba(244, 63, 94, 0.16)";
+      ctx.fillRect(stormWallX, 0, canvas.width - stormWallX, canvas.height);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(stormWallX, 0);
+      ctx.lineTo(stormWallX, canvas.height);
+      ctx.stroke();
+    }
+  }
+
+  function drawPlatforms() {
+    for (const plat of platforms) {
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+
+      ctx.fillStyle = zeroFriction ? "#38bdf8" : "#d97706";
+      ctx.fillRect(plat.x, plat.y, plat.w, 4);
+    }
+  }
+
+  function drawPinLocks() {
+    for (const lock of pinLocks) {
+      ctx.fillStyle = lock.actuated ? "#10b981" : "#334155";
+      ctx.strokeStyle = lock.actuated ? "#34d399" : "#f59e0b";
+      ctx.lineWidth = 2;
+      ctx.fillRect(lock.x, lock.y, lock.w, lock.h);
+      ctx.strokeRect(lock.x, lock.y, lock.w, lock.h);
+
+      // Plunger pin
+      ctx.fillStyle = lock.actuated ? "#ecfdf5" : "#f43f5e";
+      ctx.fillRect(lock.x + 8, lock.actuated ? lock.y + 6 : lock.y + 18, 12, 14);
+    }
+  }
+
+  function drawPlayer() {
+    const cx = player.x + player.width / 2;
+    const cy = player.y + player.height / 2;
+
+    if (pulseFlash > 0) {
+      ctx.strokeStyle = `rgba(56, 189, 248, ${pulseFlash * 3})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.strokeStyle = zeroFriction ? "#38bdf8" : "#f59e0b";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(-player.width / 2, -player.height / 2, player.width, player.height, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    // Azimuth needle
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(0, -6, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(player.facing * 0.25);
+    ctx.fillStyle = "#f43f5e";
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(4, -6);
+    ctx.lineTo(-4, -6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawSeaChart();
+    drawPlatforms();
+    drawPinLocks();
+    drawPlayer();
+  }
+
+  function gameLoop(timestamp) {
+    const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+    lastTime = timestamp;
+
+    update(dt);
+    render();
+    requestAnimationFrame(gameLoop);
+  }
+
+  lastTime = performance.now();
+  requestAnimationFrame(gameLoop);
+})();
