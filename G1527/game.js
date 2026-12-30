@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
   const startOverlay = document.getElementById("startOverlay");
   const startBtn = document.getElementById("startBtn");
+  const nextBtn = document.getElementById("nextBtn");
   const retryBtn = document.getElementById("retryBtn");
   const frictionEl = document.getElementById("frictionState");
   const pinLockEl = document.getElementById("pinLockCount");
@@ -20,13 +21,15 @@
   };
 
   let gameStarted = false;
+  let currentLevel = 1;
   let levelCompleted = false;
   let elapsedTime = 0;
   let lastTime = 0;
   let zeroFriction = false;
   let stormTimeLeft = 45;
   let stormWallX = canvas.width;
-  const stormActive = false; // Later hazards remain inactive in the guided starter stage
+  let stormActive = false;
+  let beatPeriod = 1.0;
   let pulseFlash = 0;
   let hintActive = true;
   let beatPhase = 0;
@@ -51,18 +54,45 @@
     facing: 1,
   };
 
-  const platforms = [
-    { x: 0, y: GROUND_Y, w: canvas.width, h: 64 },
-    { x: 190, y: 380, w: 180, h: 16 },
-    { x: 430, y: 300, w: 180, h: 16 },
-    { x: 680, y: 225, w: 190, h: 16 },
-  ];
+  const LEVELS = {
+    1: {
+      stormActive: false,
+      beatPeriod: 1.0,
+      hintActive: true,
+      platforms: [
+        { x: 0, y: GROUND_Y, w: canvas.width, h: 64 },
+        { x: 190, y: 380, w: 180, h: 16 },
+        { x: 430, y: 300, w: 180, h: 16 },
+        { x: 680, y: 225, w: 190, h: 16 },
+      ],
+      pinLocks: [
+        { x: 266, y: 340, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
+        { x: 506, y: 260, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
+        { x: 760, y: 185, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
+      ],
+    },
+    2: {
+      stormActive: true,
+      beatPeriod: 0.85,
+      hintActive: false,
+      platforms: [
+        { x: 0, y: GROUND_Y, w: canvas.width, h: 64 },
+        { x: 120, y: 390, w: 150, h: 16 },
+        { x: 340, y: 315, w: 150, h: 16 },
+        { x: 560, y: 245, w: 150, h: 16 },
+        { x: 740, y: 175, w: 160, h: 16 },
+      ],
+      pinLocks: [
+        { x: 180, y: 350, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
+        { x: 400, y: 275, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
+        { x: 620, y: 205, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
+        { x: 805, y: 135, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
+      ],
+    },
+  };
 
-  const pinLocks = [
-    { x: 266, y: 340, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
-    { x: 506, y: 260, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
-    { x: 760, y: 185, w: 28, h: 40, shape: "rect", state: "idle", resetValue: "idle", springBackTimer: 0 },
-  ];
+  let platforms = LEVELS[1].platforms.map((p) => ({ ...p }));
+  let pinLocks = LEVELS[1].pinLocks.map((l) => ({ ...l }));
 
   function getCanvasPoint(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
@@ -72,7 +102,15 @@
     };
   }
 
-  function resetGame() {
+  function loadLevel(levelNum) {
+    const cfg = LEVELS[levelNum] || LEVELS[1];
+    currentLevel = levelNum;
+    stormActive = cfg.stormActive;
+    beatPeriod = cfg.beatPeriod;
+    hintActive = cfg.hintActive;
+    platforms = cfg.platforms.map((p) => ({ ...p }));
+    pinLocks = cfg.pinLocks.map((l) => ({ ...l }));
+
     player.x = 70;
     player.y = GROUND_Y - player.height;
     player.vx = 0;
@@ -80,10 +118,9 @@
     player.onGround = true;
     player.facing = 1;
     zeroFriction = false;
-    stormTimeLeft = 45;
+    stormTimeLeft = 35;
     stormWallX = canvas.width;
     pulseFlash = 0;
-    hintActive = true;
     levelCompleted = false;
     elapsedTime = 0;
     beatPhase = 0;
@@ -92,15 +129,16 @@
     sequenceIndex = 0;
     statusMessage = "";
     statusTimer = 0;
-    for (const lock of pinLocks) {
-      lock.state = lock.resetValue;
-      lock.springBackTimer = 0;
-    }
+    nextBtn.classList.add("hidden");
     frictionEl.textContent = "HIGH";
     frictionEl.className = "stat-value high";
     pinLockEl.textContent = `0 / ${pinLocks.length}`;
     elapsedTimeEl.textContent = "0.0s";
     lastTime = performance.now();
+  }
+
+  function resetGame() {
+    loadLevel(currentLevel);
   }
 
   function toggleFriction() {
@@ -144,6 +182,9 @@
       if (sequenceIndex === pinLocks.length) {
         levelCompleted = true;
         statusMessage = "SEQUENCE COMPLETE";
+        if (currentLevel === 1) {
+          nextBtn.classList.remove("hidden");
+        }
       } else {
         statusMessage = "LOCKED ON BEAT";
       }
@@ -234,6 +275,10 @@
     lastTime = performance.now();
   });
 
+  nextBtn.addEventListener("click", () => {
+    loadLevel(2);
+  });
+
   retryBtn.addEventListener("click", () => {
     resetGame();
     if (!gameStarted) {
@@ -251,7 +296,7 @@
     if (statusTimer > 0) {
       statusTimer = Math.max(0, statusTimer - dt);
     }
-    const nextBeatPhase = beatPhase + dt / BEAT_PERIOD;
+    const nextBeatPhase = beatPhase + dt / beatPeriod;
     if (nextBeatPhase >= 1) {
       beatCycle += 1;
     }
@@ -455,11 +500,17 @@
       ctx.fillStyle = "#34d399";
       ctx.font = "700 16px Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(`LEVEL 1 COMPLETE — ${elapsedTime.toFixed(1)}s`, canvas.width / 2, 82);
+      ctx.fillText(`LEVEL ${currentLevel} COMPLETE — ${elapsedTime.toFixed(1)}s`, canvas.width / 2, 82);
 
       ctx.fillStyle = "#cbd5e1";
       ctx.font = "500 12px Segoe UI, sans-serif";
-      ctx.fillText("All 3 pin-locks actuated. Press [R] or click Retry to reset.", canvas.width / 2, 106);
+      ctx.fillText(
+        currentLevel === 1
+          ? "Click Next Level to advance, or press [R] / Retry."
+          : "All 4 pin-locks actuated! Press [R] or Retry to replay.",
+        canvas.width / 2,
+        106
+      );
       ctx.restore();
     } else if (statusTimer > 0 && statusMessage) {
       ctx.save();
