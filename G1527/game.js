@@ -5,6 +5,7 @@
   const startBtn = document.getElementById("startBtn");
   const muteBtn = document.getElementById("muteBtn");
   const nextBtn = document.getElementById("nextBtn");
+  const playAgainBtn = document.getElementById("playAgainBtn");
   const retryBtn = document.getElementById("retryBtn");
   const frictionEl = document.getElementById("frictionState");
   const pinLockEl = document.getElementById("pinLockCount");
@@ -160,6 +161,7 @@
     statusMessage = "";
     statusTimer = 0;
     nextBtn.classList.add("hidden");
+    playAgainBtn.classList.add("hidden");
     frictionEl.textContent = "HIGH";
     frictionEl.className = "stat-value high";
     pinLockEl.textContent = `0 / ${pinLocks.length}`;
@@ -284,6 +286,8 @@
         playCue("complete");
         if (currentLevel === 1) {
           nextBtn.classList.remove("hidden");
+        } else {
+          playAgainBtn.classList.remove("hidden");
         }
       } else {
         statusMessage = "LOCKED ON BEAT";
@@ -383,6 +387,10 @@
 
   nextBtn.addEventListener("click", () => {
     loadLevel(2);
+  });
+
+  playAgainBtn.addEventListener("click", () => {
+    loadLevel(1);
   });
 
   retryBtn.addEventListener("click", () => {
