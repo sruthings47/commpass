@@ -28,6 +28,8 @@
   let pulseFlash = 0;
   let hintActive = true;
   let beatPhase = 0;
+  let beatCycle = 0;
+  let lastCreditedBeatCycle = -1;
   let sequenceIndex = 0;
   let statusMessage = "";
   let statusTimer = 0;
@@ -81,6 +83,8 @@
     pulseFlash = 0;
     hintActive = true;
     beatPhase = 0;
+    beatCycle = 0;
+    lastCreditedBeatCycle = -1;
     sequenceIndex = 0;
     statusMessage = "";
     statusTimer = 0;
@@ -101,6 +105,14 @@
     frictionEl.className = "stat-value " + (zeroFriction ? "zero" : "high");
   }
 
+  function rectsOverlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  function pointInRect(pt, r) {
+    return pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h;
+  }
+
   function isOnBeat() {
     return beatPhase <= BEAT_WINDOW || beatPhase >= 1 - BEAT_WINDOW;
   }
@@ -108,8 +120,10 @@
   function pulseSolenoid() {
     pulseFlash = 0.25;
     if (sequenceIndex >= pinLocks.length) return;
+    if (lastCreditedBeatCycle === beatCycle) return; // Prevent double credit in the same beat
 
     const target = pinLocks[sequenceIndex];
+    if (target.state === "completed") return;
     if (target.state !== "selected") {
       statusMessage = "MOVE NEAR HIGHLIGHTED COIL";
       statusTimer = 0.8;
@@ -118,6 +132,7 @@
 
     if (isOnBeat()) {
       target.state = "completed";
+      lastCreditedBeatCycle = beatCycle;
       sequenceIndex += 1;
       if (target === pinLocks[0]) {
         hintActive = false;
@@ -220,7 +235,11 @@
     if (statusTimer > 0) {
       statusTimer = Math.max(0, statusTimer - dt);
     }
-    beatPhase = (beatPhase + dt / BEAT_PERIOD) % 1;
+    const nextBeatPhase = beatPhase + dt / BEAT_PERIOD;
+    if (nextBeatPhase >= 1) {
+      beatCycle += 1;
+    }
+    beatPhase = nextBeatPhase % 1;
     for (const lock of pinLocks) {
       if (lock.springBackTimer > 0) {
         lock.springBackTimer = Math.max(0, lock.springBackTimer - dt);
@@ -283,19 +302,16 @@
       }
     }
 
-    const px = player.x + player.width / 2;
-    const py = player.y + player.height / 2;
+    const playerBounds = {
+      x: player.x - 16,
+      y: player.y - 10,
+      w: player.width + 32,
+      h: player.height + 16,
+    };
     for (const lock of pinLocks) {
       if (lock.state === "completed") continue;
-      const lx = lock.x + lock.w / 2;
-      const ly = lock.y + lock.h / 2;
-      const nearPlayer = Math.hypot(px - lx, py - ly) <= 74;
-      const pointerHover =
-        pointerPos.active &&
-        pointerPos.x >= lock.x - 8 &&
-        pointerPos.x <= lock.x + lock.w + 8 &&
-        pointerPos.y >= lock.y - 8 &&
-        pointerPos.y <= lock.y + lock.h + 8;
+      const nearPlayer = rectsOverlap(playerBounds, lock);
+      const pointerHover = pointerPos.active && pointInRect(pointerPos, lock);
       lock.state = nearPlayer || pointerHover ? "selected" : "idle";
     }
   }
