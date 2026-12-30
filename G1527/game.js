@@ -29,6 +29,8 @@
   let stormTimeLeft = 45;
   let stormWallX = canvas.width;
   let stormActive = false;
+  let stormCycleTimer = 0;
+  let stormPhase = "recovery"; // "warning" | "active" | "recovery"
   let beatPeriod = 1.0;
   let requiredFrictionSequence = null;
   let pulseFlash = 0;
@@ -124,6 +126,8 @@
     zeroFriction = false;
     stormTimeLeft = 35;
     stormWallX = canvas.width;
+    stormCycleTimer = 0;
+    stormPhase = "warning";
     pulseFlash = 0;
     levelCompleted = false;
     elapsedTime = 0;
@@ -327,10 +331,20 @@
       elapsedTimeEl.textContent = `${elapsedTime.toFixed(1)}s`;
     }
 
-    if (stormActive) {
-      stormTimeLeft = Math.max(0, stormTimeLeft - dt);
-      stormWallX = canvas.width - (1 - stormTimeLeft / 45) * 140;
-    } else {
+    if (stormActive && !levelCompleted) {
+      stormCycleTimer = (stormCycleTimer + dt) % 9.0;
+      if (stormCycleTimer < 3.0) {
+        stormPhase = "warning";
+        stormWallX = canvas.width;
+      } else if (stormCycleTimer < 6.0) {
+        stormPhase = "active";
+        stormWallX = canvas.width - 220;
+      } else {
+        stormPhase = "recovery";
+        stormWallX = canvas.width;
+      }
+    } else if (!stormActive) {
+      stormPhase = "recovery";
       stormWallX = canvas.width;
     }
 
@@ -436,15 +450,32 @@
     ctx.fillText("W", -36, 0);
     ctx.restore();
 
-    if (stormActive && stormWallX < canvas.width) {
-      ctx.fillStyle = "rgba(244, 63, 94, 0.16)";
-      ctx.fillRect(stormWallX, 0, canvas.width - stormWallX, canvas.height);
-      ctx.strokeStyle = "#f43f5e";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(stormWallX, 0);
-      ctx.lineTo(stormWallX, canvas.height);
-      ctx.stroke();
+    if (stormActive) {
+      const zoneX = canvas.width - 220;
+      if (stormPhase === "warning") {
+        ctx.save();
+        ctx.setLineDash([8, 6]);
+        ctx.strokeStyle = "rgba(251, 113, 133, 0.75)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(zoneX, 0);
+        ctx.lineTo(zoneX, canvas.height);
+        ctx.stroke();
+        ctx.fillStyle = "#fb7185";
+        ctx.font = "700 11px Segoe UI, sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText("STORM INCOMING", canvas.width - 14, 22);
+        ctx.restore();
+      } else if (stormPhase === "active") {
+        ctx.fillStyle = "rgba(244, 63, 94, 0.22)";
+        ctx.fillRect(stormWallX, 0, canvas.width - stormWallX, canvas.height);
+        ctx.strokeStyle = "#f43f5e";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(stormWallX, 0);
+        ctx.lineTo(stormWallX, canvas.height);
+        ctx.stroke();
+      }
     }
   }
 
