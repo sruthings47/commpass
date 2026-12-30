@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
   const startOverlay = document.getElementById("startOverlay");
   const startBtn = document.getElementById("startBtn");
+  const muteBtn = document.getElementById("muteBtn");
   const nextBtn = document.getElementById("nextBtn");
   const retryBtn = document.getElementById("retryBtn");
   const frictionEl = document.getElementById("frictionState");
@@ -28,6 +29,8 @@
   let levelCompleted = false;
   let resultState = null; // null | "won" | "failed"
   let failureReason = "";
+  let audioCtx = null;
+  let isMuted = false;
   let elapsedTime = 0;
   let lastTime = 0;
   let zeroFriction = false;
@@ -168,6 +171,60 @@
     loadLevel(currentLevel);
   }
 
+  function ensureAudio() {
+    if (isMuted) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!audioCtx) {
+      audioCtx = new AudioCtx();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+
+  function playCue(type) {
+    if (isMuted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === "valid") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(780, now + 0.1);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.start(now);
+      osc.stop(now + 0.13);
+    } else if (type === "warning") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.linearRampToValueAtTime(175, now + 0.12);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    } else if (type === "complete") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.09);
+      osc.frequency.setValueAtTime(783.99, now + 0.18);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    }
+  }
+
+  function toggleMute() {
+    isMuted = !isMuted;
+    muteBtn.textContent = isMuted ? "Sound: OFF" : "Sound: ON";
+    muteBtn.classList.toggle("muted", isMuted);
+  }
+
   function toggleFriction() {
     zeroFriction = !zeroFriction;
     frictionEl.textContent = zeroFriction ? "ZERO" : "HIGH";
@@ -208,6 +265,7 @@
           target.springBackTimer = 0.35;
           statusMessage = `NEED ${expectedFriction.toUpperCase()} FRICTION [F]`;
           statusTimer = 1.0;
+          playCue("warning");
           return;
         }
       }
@@ -223,17 +281,20 @@
         resultState = "won";
         levelCompleted = true;
         statusMessage = "SEQUENCE COMPLETE";
+        playCue("complete");
         if (currentLevel === 1) {
           nextBtn.classList.remove("hidden");
         }
       } else {
         statusMessage = "LOCKED ON BEAT";
+        playCue("valid");
       }
       statusTimer = 0.9;
     } else {
       target.springBackTimer = 0.35;
       statusMessage = "MISTIMED — SPRING BACK";
       statusTimer = 0.9;
+      playCue("warning");
     }
 
     const completedCount = pinLocks.filter((l) => l.state === "completed").length;
@@ -248,6 +309,7 @@
 
   function triggerAction(action) {
     if (!gameStarted) return;
+    ensureAudio();
     if (action === "pulse") {
       pulseSolenoid();
     } else if (action === "toggleFriction") {
@@ -310,11 +372,14 @@
   });
 
   startBtn.addEventListener("click", () => {
+    ensureAudio();
     if (gameStarted) return;
     gameStarted = true;
     startOverlay.classList.add("hidden");
     lastTime = performance.now();
   });
+
+  muteBtn.addEventListener("click", toggleMute);
 
   nextBtn.addEventListener("click", () => {
     loadLevel(2);

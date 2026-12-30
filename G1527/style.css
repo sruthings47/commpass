@@ -291,10 +291,20 @@ kbd {
   background: linear-gradient(135deg, #34d399, #10b981);
 }
 
+#muteBtn,
 #retryBtn {
-  padding: 7px 16px;
+  cursor: pointer;
+  padding: 7px 14px;
   font-size: 0.85rem;
+  font-weight: 700;
+  border-radius: 8px;
   color: var(--parchment);
   background: #1e293b;
   border: 1px solid rgba(245, 158, 11, 0.5);
+  transition: transform 0.15s ease;
+}
+
+#muteBtn.muted {
+  color: var(--muted);
+  border-color: #475569;
 }
