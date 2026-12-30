@@ -205,6 +205,13 @@
     if (!e.repeat && e.code === "KeyE") {
       triggerAction("pulse");
     }
+    if (!e.repeat && e.code === "KeyR") {
+      resetGame();
+      if (!gameStarted) {
+        gameStarted = true;
+        startOverlay.classList.add("hidden");
+      }
+    }
   });
 
   window.addEventListener("keyup", (e) => {
@@ -435,7 +442,26 @@
       ctx.fillRect(lock.x + 8, pinY, 12, 14);
     }
 
-    if (statusTimer > 0 && statusMessage) {
+    if (levelCompleted) {
+      ctx.save();
+      ctx.fillStyle = "rgba(9, 14, 26, 0.86)";
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(canvas.width / 2 - 210, 56, 420, 68, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#34d399";
+      ctx.font = "700 16px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`LEVEL 1 COMPLETE — ${elapsedTime.toFixed(1)}s`, canvas.width / 2, 82);
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "500 12px Segoe UI, sans-serif";
+      ctx.fillText("All 3 pin-locks actuated. Press [R] or click Retry to reset.", canvas.width / 2, 106);
+      ctx.restore();
+    } else if (statusTimer > 0 && statusMessage) {
       ctx.save();
       ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
       ctx.fillRect(canvas.width / 2 - 130, 18, 260, 28);
