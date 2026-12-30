@@ -22,7 +22,9 @@
   let zeroFriction = false;
   let stormTimeLeft = 45;
   let stormWallX = canvas.width;
+  const stormActive = false; // Later hazards remain inactive in the guided starter stage
   let pulseFlash = 0;
+  let hintActive = true;
   let pointerPos = { x: canvas.width / 2, y: canvas.height / 2, active: false };
 
   const player = {
@@ -71,6 +73,7 @@
     stormTimeLeft = 45;
     stormWallX = canvas.width;
     pulseFlash = 0;
+    hintActive = true;
     for (const lock of pinLocks) {
       lock.actuated = false;
     }
@@ -99,6 +102,9 @@
       const dist = Math.hypot(px - lx, py - ly);
       if (dist <= 74) {
         lock.actuated = true;
+        if (lock === pinLocks[0]) {
+          hintActive = false;
+        }
       }
     }
 
@@ -169,9 +175,14 @@
       pulseFlash = Math.max(0, pulseFlash - dt);
     }
 
-    stormTimeLeft = Math.max(0, stormTimeLeft - dt);
-    stormTimerEl.textContent = `${Math.ceil(stormTimeLeft)}s`;
-    stormWallX = canvas.width - (1 - stormTimeLeft / 45) * 140;
+    if (stormActive) {
+      stormTimeLeft = Math.max(0, stormTimeLeft - dt);
+      stormTimerEl.textContent = `${Math.ceil(stormTimeLeft)}s`;
+      stormWallX = canvas.width - (1 - stormTimeLeft / 45) * 140;
+    } else {
+      stormTimerEl.textContent = "CALM";
+      stormWallX = canvas.width;
+    }
 
     let moveDir = 0;
     if (keys.left) moveDir -= 1;
@@ -223,12 +234,13 @@
 
   function drawSeaChart() {
     const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    grad.addColorStop(0, "#081224");
-    grad.addColorStop(1, "#10213d");
+    grad.addColorStop(0, "#07101f");
+    grad.addColorStop(1, "#0d1b33");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
+    // Subtle cartographer rhumb lines (low contrast against background)
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.06)";
     ctx.lineWidth = 1;
     for (let x = 0; x < canvas.width; x += 64) {
       ctx.beginPath();
@@ -243,7 +255,25 @@
       ctx.stroke();
     }
 
-    if (stormWallX < canvas.width) {
+    // Calm compass rose watermark
+    ctx.save();
+    ctx.translate(canvas.width - 120, 105);
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.12)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 46, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(245, 158, 11, 0.16)";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("N", 0, -36);
+    ctx.fillText("S", 0, 36);
+    ctx.fillText("E", 36, 0);
+    ctx.fillText("W", -36, 0);
+    ctx.restore();
+
+    if (stormActive && stormWallX < canvas.width) {
       ctx.fillStyle = "rgba(244, 63, 94, 0.16)";
       ctx.fillRect(stormWallX, 0, canvas.width - stormWallX, canvas.height);
       ctx.strokeStyle = "#f43f5e";
@@ -329,11 +359,35 @@
     ctx.restore();
   }
 
+  function drawFirstInteractionHint() {
+    if (!hintActive || !gameStarted) return;
+    const target = pinLocks[0];
+    const hx = target.x + target.w / 2;
+    const hy = target.y - 22;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(hx - 108, hy - 22, 216, 26, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "600 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Press [E] near pin-lock to pulse", hx, hy - 9);
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawSeaChart();
     drawPlatforms();
     drawPinLocks();
+    drawFirstInteractionHint();
     drawPlayer();
     drawPointerReticle();
   }
