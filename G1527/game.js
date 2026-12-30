@@ -30,6 +30,10 @@
   let stormWallX = canvas.width;
   let stormActive = false;
   let stormCycleTimer = 0;
+  let stormCycleDuration = 9.0;
+  let stormWarningEnd = 3.0;
+  let stormActiveEnd = 5.5;
+  let stormZoneWidth = 200;
   let stormPhase = "recovery"; // "warning" | "active" | "recovery"
   let beatPeriod = 1.0;
   let requiredFrictionSequence = null;
@@ -77,6 +81,10 @@
     },
     2: {
       stormActive: true,
+      stormCycleDuration: 9.0,
+      stormWarningEnd: 3.0,
+      stormActiveEnd: 5.5,
+      stormZoneWidth: 200,
       beatPeriod: 0.85,
       requiredFrictionSequence: ["high", "zero", "high", "zero"],
       hintActive: false,
@@ -111,6 +119,10 @@
     const cfg = LEVELS[levelNum] || LEVELS[1];
     currentLevel = levelNum;
     stormActive = cfg.stormActive;
+    stormCycleDuration = cfg.stormCycleDuration || 9.0;
+    stormWarningEnd = cfg.stormWarningEnd || 3.0;
+    stormActiveEnd = cfg.stormActiveEnd || 5.5;
+    stormZoneWidth = cfg.stormZoneWidth || 200;
     beatPeriod = cfg.beatPeriod;
     requiredFrictionSequence = cfg.requiredFrictionSequence;
     hintActive = cfg.hintActive;
@@ -332,13 +344,13 @@
     }
 
     if (stormActive && !levelCompleted) {
-      stormCycleTimer = (stormCycleTimer + dt) % 9.0;
-      if (stormCycleTimer < 3.0) {
+      stormCycleTimer = (stormCycleTimer + dt) % stormCycleDuration;
+      if (stormCycleTimer < stormWarningEnd) {
         stormPhase = "warning";
         stormWallX = canvas.width;
-      } else if (stormCycleTimer < 6.0) {
+      } else if (stormCycleTimer < stormActiveEnd) {
         stormPhase = "active";
-        stormWallX = canvas.width - 220;
+        stormWallX = canvas.width - stormZoneWidth;
       } else {
         stormPhase = "recovery";
         stormWallX = canvas.width;
@@ -451,7 +463,7 @@
     ctx.restore();
 
     if (stormActive) {
-      const zoneX = canvas.width - 220;
+      const zoneX = canvas.width - stormZoneWidth;
       if (stormPhase === "warning") {
         ctx.save();
         ctx.setLineDash([8, 6]);
