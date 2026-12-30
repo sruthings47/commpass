@@ -6,7 +6,7 @@
   const retryBtn = document.getElementById("retryBtn");
   const frictionEl = document.getElementById("frictionState");
   const pinLockEl = document.getElementById("pinLockCount");
-  const stormTimerEl = document.getElementById("stormTimer");
+  const elapsedTimeEl = document.getElementById("elapsedTime");
 
   const GRAVITY = 1500;
   const GROUND_Y = canvas.height - 64;
@@ -20,6 +20,8 @@
   };
 
   let gameStarted = false;
+  let levelCompleted = false;
+  let elapsedTime = 0;
   let lastTime = 0;
   let zeroFriction = false;
   let stormTimeLeft = 45;
@@ -82,6 +84,8 @@
     stormWallX = canvas.width;
     pulseFlash = 0;
     hintActive = true;
+    levelCompleted = false;
+    elapsedTime = 0;
     beatPhase = 0;
     beatCycle = 0;
     lastCreditedBeatCycle = -1;
@@ -95,7 +99,7 @@
     frictionEl.textContent = "HIGH";
     frictionEl.className = "stat-value high";
     pinLockEl.textContent = `0 / ${pinLocks.length}`;
-    stormTimerEl.textContent = "45s";
+    elapsedTimeEl.textContent = "0.0s";
     lastTime = performance.now();
   }
 
@@ -137,7 +141,12 @@
       if (target === pinLocks[0]) {
         hintActive = false;
       }
-      statusMessage = sequenceIndex === pinLocks.length ? "SEQUENCE COMPLETE" : "LOCKED ON BEAT";
+      if (sequenceIndex === pinLocks.length) {
+        levelCompleted = true;
+        statusMessage = "SEQUENCE COMPLETE";
+      } else {
+        statusMessage = "LOCKED ON BEAT";
+      }
       statusTimer = 0.9;
     } else {
       target.springBackTimer = 0.35;
@@ -246,12 +255,15 @@
       }
     }
 
+    if (!levelCompleted) {
+      elapsedTime += dt;
+      elapsedTimeEl.textContent = `${elapsedTime.toFixed(1)}s`;
+    }
+
     if (stormActive) {
       stormTimeLeft = Math.max(0, stormTimeLeft - dt);
-      stormTimerEl.textContent = `${Math.ceil(stormTimeLeft)}s`;
       stormWallX = canvas.width - (1 - stormTimeLeft / 45) * 140;
     } else {
-      stormTimerEl.textContent = "CALM";
       stormWallX = canvas.width;
     }
 
