@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
   const startOverlay = document.getElementById("startOverlay");
   const startBtn = document.getElementById("startBtn");
+  const retryBtn = document.getElementById("retryBtn");
   const frictionEl = document.getElementById("frictionState");
   const pinLockEl = document.getElementById("pinLockCount");
   const stormTimerEl = document.getElementById("stormTimer");
@@ -22,6 +23,7 @@
   let stormTimeLeft = 45;
   let stormWallX = canvas.width;
   let pulseFlash = 0;
+  let pointerPos = { x: canvas.width / 2, y: canvas.height / 2, active: false };
 
   const player = {
     x: 70,
@@ -39,16 +41,45 @@
 
   const platforms = [
     { x: 0, y: GROUND_Y, w: canvas.width, h: 64 },
-    { x: 180, y: 365, w: 170, h: 16 },
-    { x: 410, y: 290, w: 170, h: 16 },
-    { x: 650, y: 220, w: 180, h: 16 },
+    { x: 190, y: 380, w: 180, h: 16 },
+    { x: 430, y: 300, w: 180, h: 16 },
+    { x: 680, y: 225, w: 190, h: 16 },
   ];
 
   const pinLocks = [
-    { x: 255, y: 325, w: 28, h: 40, actuated: false },
-    { x: 485, y: 250, w: 28, h: 40, actuated: false },
-    { x: 730, y: 180, w: 28, h: 40, actuated: false },
+    { x: 266, y: 340, w: 28, h: 40, actuated: false },
+    { x: 506, y: 260, w: 28, h: 40, actuated: false },
+    { x: 760, y: 185, w: 28, h: 40, actuated: false },
   ];
+
+  function getCanvasPoint(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((clientX - rect.left) / rect.width) * canvas.width,
+      y: ((clientY - rect.top) / rect.height) * canvas.height,
+    };
+  }
+
+  function resetGame() {
+    player.x = 70;
+    player.y = GROUND_Y - player.height;
+    player.vx = 0;
+    player.vy = 0;
+    player.onGround = true;
+    player.facing = 1;
+    zeroFriction = false;
+    stormTimeLeft = 45;
+    stormWallX = canvas.width;
+    pulseFlash = 0;
+    for (const lock of pinLocks) {
+      lock.actuated = false;
+    }
+    frictionEl.textContent = "HIGH";
+    frictionEl.className = "stat-value high";
+    pinLockEl.textContent = `0 / ${pinLocks.length}`;
+    stormTimerEl.textContent = "45s";
+    lastTime = performance.now();
+  }
 
   function toggleFriction() {
     zeroFriction = !zeroFriction;
@@ -66,7 +97,7 @@
       const lx = lock.x + lock.w / 2;
       const ly = lock.y + lock.h / 2;
       const dist = Math.hypot(px - lx, py - ly);
-      if (dist <= 72) {
+      if (dist <= 74) {
         lock.actuated = true;
       }
     }
@@ -74,6 +105,24 @@
     const actuatedCount = pinLocks.filter((l) => l.actuated).length;
     pinLockEl.textContent = `${actuatedCount} / ${pinLocks.length}`;
   }
+
+  canvas.addEventListener("pointermove", (e) => {
+    const pt = getCanvasPoint(e.clientX, e.clientY);
+    pointerPos.x = pt.x;
+    pointerPos.y = pt.y;
+    pointerPos.active = true;
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    pointerPos.active = false;
+  });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const pt = getCanvasPoint(e.clientX, e.clientY);
+    pointerPos.x = pt.x;
+    pointerPos.y = pt.y;
+    pointerPos.active = true;
+  });
 
   window.addEventListener("keydown", (e) => {
     if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
@@ -103,6 +152,14 @@
     gameStarted = true;
     startOverlay.classList.add("hidden");
     lastTime = performance.now();
+  });
+
+  retryBtn.addEventListener("click", () => {
+    resetGame();
+    if (!gameStarted) {
+      gameStarted = true;
+      startOverlay.classList.add("hidden");
+    }
   });
 
   function update(dt) {
@@ -171,7 +228,6 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Cartographer rhumb lines
     ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
     ctx.lineWidth = 1;
     for (let x = 0; x < canvas.width; x += 64) {
@@ -187,7 +243,6 @@
       ctx.stroke();
     }
 
-    // Declination storm front on the right
     if (stormWallX < canvas.width) {
       ctx.fillStyle = "rgba(244, 63, 94, 0.16)";
       ctx.fillRect(stormWallX, 0, canvas.width - stormWallX, canvas.height);
@@ -218,7 +273,6 @@
       ctx.fillRect(lock.x, lock.y, lock.w, lock.h);
       ctx.strokeRect(lock.x, lock.y, lock.w, lock.h);
 
-      // Plunger pin
       ctx.fillStyle = lock.actuated ? "#ecfdf5" : "#f43f5e";
       ctx.fillRect(lock.x + 8, lock.actuated ? lock.y + 6 : lock.y + 18, 12, 14);
     }
@@ -247,7 +301,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Azimuth needle
     ctx.fillStyle = "#0f172a";
     ctx.beginPath();
     ctx.arc(0, -6, 10, 0, Math.PI * 2);
@@ -265,12 +318,24 @@
     ctx.restore();
   }
 
+  function drawPointerReticle() {
+    if (!pointerPos.active) return;
+    ctx.save();
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.7)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(pointerPos.x, pointerPos.y, 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawSeaChart();
     drawPlatforms();
     drawPinLocks();
     drawPlayer();
+    drawPointerReticle();
   }
 
   function gameLoop(timestamp) {
